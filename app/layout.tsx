@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import AuthProvider from "@/context/AuthProvider";
 import Navbar from "./components/Navbar";
+import { FavoritesProvider } from "@/context/FavoritesProvider";
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -20,8 +21,10 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${inter.className} antialiased`}>
         <AuthProvider>
-          <Navbar />
-          {children}
+          <FavoritesProvider>
+            <Navbar />
+            {children}
+          </FavoritesProvider>
         </AuthProvider>
       </body>
     </html>

@@ -1,17 +1,9 @@
 import MovieSearch from "../components/MovieSearch";
 
-// The interfaces remain the same
-interface Movie {
-  id: number;
-  title: string;
-  poster_path: string;
-  vote_average: number;
-}
 interface ApiResponse {
   results: Movie[];
 }
 
-// This function can be reused by both initial load and search
 async function fetchMovies(url: string): Promise<ApiResponse> {
   const options = {
     method: 'GET',
@@ -19,7 +11,6 @@ async function fetchMovies(url: string): Promise<ApiResponse> {
       accept: 'application/json',
       Authorization: `Bearer ${process.env.TMDB_API_TOKEN}`
     },
-    // Use no-store to ensure data is fresh for SSR
     cache: 'no-store' as RequestCache
   };
 
@@ -36,30 +27,36 @@ async function fetchMovies(url: string): Promise<ApiResponse> {
   }
 }
 
-// The Page component now accepts searchParams
 export default async function MoviesPage({
   searchParams,
 }: {
   searchParams?: { query?: string };
 }) {
   const query = searchParams?.query || '';
-  let initialMovies: Movie[] = [];
+  
+  const url = query
+    ? `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`
+    : 'https://api.themoviedb.org/3/movie/popular?language=en-US&page=1';
 
-  // Conditional data fetching on the server
-  if (query) {
-    const url = `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`;
-    const data = await fetchMovies(url);
-    initialMovies = data.results;
-  } else {
-    const url = 'https://api.themoviedb.org/3/movie/popular?language=en-US&page=1';
-    const data = await fetchMovies(url);
-    initialMovies = data.results;
-  }
+  const data = await fetchMovies(url);
+  const initialMovies = data.results;
 
   return (
-    <div className="max-w-7xl mx-auto">
-      <h1 className="text-3xl font-bold mb-8">Movies</h1>
-      <MovieSearch initialMovies={initialMovies} />
+    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="text-center mb-10">
+          <h1 className="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-amber-300 to-rose-300">
+            Discover Movies
+          </h1>
+          <p className="text-gray-400 mt-3 max-w-2xl mx-auto">
+            Explore our vast collection of movies from popular hits to hidden gems
+          </p>
+        </div>
+        
+        <div className="bg-gray-800/50 backdrop-blur-sm rounded-xl border border-gray-700 p-6 mb-8">
+          <MovieSearch initialMovies={initialMovies} />
+        </div>
+      </div>
     </div>
   );
 }

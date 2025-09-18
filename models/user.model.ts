@@ -5,6 +5,7 @@ export interface User extends Document {
     email: string;
     password: string;
     image: string;
+    favorites: number[];
 }
 
 const userSchema: Schema<User> = new Schema({

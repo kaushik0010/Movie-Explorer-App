@@ -1,15 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import MovieCard from './MovieCard';
-
-interface Movie {
-  id: number;
-  title: string;
-  poster_path: string;
-  vote_average: number;
-}
+import { useInView } from 'react-intersection-observer';
+import { fetchMoviesAction } from '../actions';
+import MovieCardSkeleton from './MovieCardSkeleton';
 
 // Debounce hook to delay API calls
 function useDebounce(value: string, delay: number) {
@@ -27,16 +23,44 @@ function useDebounce(value: string, delay: number) {
 }
 
 export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] }) {
-  const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const { replace } = useRouter();
-  
-  const [query, setQuery] = useState(searchParams.get('query') || '');
-  const [movies, setMovies] = useState<Movie[]>(initialMovies);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const debouncedQuery = useDebounce(query, 500); 
+  const [movies, setMovies] = useState(initialMovies);
+  const [page, setPage] = useState(2);
+  const [hasMore, setHasMore] = useState(true);
+  const { ref, inView } = useInView();
 
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // State management for UI feedback
+  const [isLoading, setIsLoading] = useState(false); 
+  const [isFetchingMore, setIsFetchingMore] = useState(false); 
+  const [error, setError] = useState<string | null>(null);
+
+  const [query, setQuery] = useState(searchParams.get('query') || '');
+  const debouncedQuery = useDebounce(query, 500);
+  
+  const loadMoreMovies = useCallback(async () => {
+    if (isFetchingMore) return;
+    setIsFetchingMore(true);
+    const nextMovies = await fetchMoviesAction({ page, query: debouncedQuery });
+    if (nextMovies.length > 0) {
+      setMovies((prev) => [...prev, ...nextMovies]);
+      setPage((prev) => prev + 1);
+    } else {
+      setHasMore(false);
+    }
+    setIsFetchingMore(false);
+  }, [page, debouncedQuery, isFetchingMore]);
+  
+  // Effect for infinite scroll
+  useEffect(() => {
+    if (inView && hasMore && !isLoading) {
+      loadMoreMovies();
+    }
+  }, [inView, hasMore, isLoading, loadMoreMovies]);
+
+  // Effect for handling new search queries
   useEffect(() => {
     const params = new URLSearchParams(searchParams);
     if (debouncedQuery) {
@@ -44,58 +68,24 @@ export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] 
     } else {
       params.delete('query');
     }
-    replace(`${pathname}?${params.toString()}`, {scroll: false});
+    router.replace(`${pathname}?${params.toString()}`);
 
-    const fetchMovies = async () => {
-      if (debouncedQuery === '') {
-        setMovies(initialMovies);
-        setError(null);
-        return;
-      }
-
-      try {
-        setIsLoading(true);
-        setError(null);
-        
-        const res = await fetch(`/api/search?query=${debouncedQuery}`);
-        if (!res.ok) throw new Error("Failed to fetch from API.");
-        
-        const data = await res.json();
-        setMovies(data.results || []);
-      } catch (error) {
-        console.error("Failed to fetch search results:", error);
-        setError("Could not load movies. Please try again later.");
-        setMovies([]);
-      } finally {
-            setIsLoading(false);
-            setError(null);
-        }
-    };
-    
+    // Only fetch if the query has actually changed from the initial server-rendered query
     if (debouncedQuery !== (searchParams.get('query') || '')) {
-       fetchMovies();
+      setIsLoading(true);
+      setMovies([]);
+      setError(null);
+      fetchMoviesAction({ page: 1, query: debouncedQuery }).then((newMovies) => {
+        setMovies(newMovies);
+        setPage(2);
+        setHasMore(newMovies.length > 0);
+      }).catch(err => {
+        setError("Failed to load movies. Please try again.");
+      }).finally(() => {
+        setIsLoading(false);
+      });
     }
-
-  }, [debouncedQuery, pathname, replace, searchParams, initialMovies]);
-
-  const renderContent = () => {
-    if (isLoading) {
-      return <p className="text-center text-gray-400">Searching...</p>;
-    }
-    if (error) {
-      return <p className="text-center text-red-500">{error}</p>;
-    }
-    if (movies.length === 0 && query) {
-      return <p className="text-center text-gray-400">No movies found for "{query}".</p>;
-    }
-    return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
-        {movies.map((movie) => (
-          <MovieCard key={movie.id} movie={movie} />
-        ))}
-      </div>
-    );
-  }
+  }, [debouncedQuery, pathname, router, searchParams]);
 
   return (
     <div>
@@ -106,7 +96,33 @@ export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] 
         placeholder="Search for a movie..."
         className="w-full p-2 mb-8 text-white bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
-      {renderContent()}
+
+      {isLoading ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+          {Array.from({ length: 10 }).map((_, i) => <MovieCardSkeleton key={i} />)}
+        </div>
+      ) : error ? (
+        <p className="text-center text-red-500">{error}</p>
+      ) : movies.length > 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+          {movies.map((movie) => (
+            <MovieCard key={movie.id} movie={movie} />
+          ))}
+        </div>
+      ) : (
+        <p className="text-center text-gray-400 mt-8">No movies found for "{query}".</p>
+      )}
+
+      {/* Spinner for infinite scroll loading */}
+      {isFetchingMore && hasMore && (
+        <div className="flex justify-center items-center p-4">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
+        </div>
+      )}
+
+      {!hasMore && movies.length > 0 && !isLoading && (
+         <p className="text-center text-gray-400 mt-8">You've reached the end!</p>
+      )}
     </div>
   );
 }

@@ -1,12 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import FavoriteButton from './FavoriteButton';
 
-interface Movie {
-  id: number;
-  title: string;
-  poster_path: string;
-  vote_average: number;
-}
 
 export default function MovieCard({ movie }: { movie: Movie }) {
   const imageUrl = movie.poster_path
@@ -16,6 +11,9 @@ export default function MovieCard({ movie }: { movie: Movie }) {
   return (
     <Link href={`/movies/movie/${movie.id}`}>
       <div className="bg-gray-800 rounded-lg overflow-hidden transform hover:scale-105 transition-transform duration-300">
+        <div className="absolute top-2 right-2 z-10 bg-gray-800 bg-opacity-60 rounded-full p-1">
+           <FavoriteButton movieId={movie.id} />
+        </div>
         <div className="relative w-full h-64 md:h-72 bg-gray-700">
           {imageUrl ? (
             <Image
