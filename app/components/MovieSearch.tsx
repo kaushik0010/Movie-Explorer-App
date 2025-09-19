@@ -33,32 +33,37 @@ export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] 
   const pathname = usePathname();
 
   // State management for UI feedback
-  const [isLoading, setIsLoading] = useState(false); 
-  const [isFetchingMore, setIsFetchingMore] = useState(false); 
+  const [isLoading, setIsLoading] = useState(false);
+  const [isFetchingMore, setIsFetchingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState(searchParams.get('query') || '');
   const debouncedQuery = useDebounce(query, 500);
-  
+
   const loadMoreMovies = useCallback(async () => {
     if (isFetchingMore) return;
     setIsFetchingMore(true);
-    const nextMovies = await fetchMoviesAction({ page, query: debouncedQuery });
-    if (nextMovies.length > 0) {
-      setMovies((prev) => [...prev, ...nextMovies]);
-      setPage((prev) => prev + 1);
-    } else {
-      setHasMore(false);
+
+    try {
+      const nextMovies = await fetchMoviesAction({ page, query: debouncedQuery });
+      if (nextMovies.length > 0) {
+        setMovies((prev) => [...prev, ...nextMovies]);
+        setPage((prev) => prev + 1);
+      } else {
+        setHasMore(false);
+      }
+    } finally {
+      setIsFetchingMore(false);
     }
-    setIsFetchingMore(false);
+
   }, [page, debouncedQuery, isFetchingMore]);
-  
+
   // Effect for infinite scroll
   useEffect(() => {
-    if (inView && hasMore && !isLoading) {
+    if (inView && hasMore && !isLoading && !isFetchingMore) {
       loadMoreMovies();
     }
-  }, [inView, hasMore, isLoading, loadMoreMovies]);
+  }, [inView, hasMore, isLoading, loadMoreMovies, isFetchingMore]);
 
   // Effect for handling new search queries
   useEffect(() => {
@@ -70,22 +75,28 @@ export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] 
     }
     router.replace(`${pathname}?${params.toString()}`);
 
-    // Only fetch if the query has actually changed from the initial server-rendered query
-    if (debouncedQuery !== (searchParams.get('query') || '')) {
-      setIsLoading(true);
-      setMovies([]);
-      setError(null);
-      fetchMoviesAction({ page: 1, query: debouncedQuery }).then((newMovies) => {
+
+    setIsLoading(true);
+    setMovies([]);
+    setError(null);
+    setPage(1);
+    setHasMore(true);
+
+    fetchMoviesAction({ page: 1, query: debouncedQuery })
+      .then((newMovies) => {
         setMovies(newMovies);
         setPage(2);
         setHasMore(newMovies.length > 0);
-      }).catch(err => {
+      })
+      .catch(() => {
         setError("Failed to load movies. Please try again.");
-      }).finally(() => {
+      })
+      .finally(() => {
         setIsLoading(false);
       });
-    }
-  }, [debouncedQuery, pathname, router, searchParams]);
+
+  }, [debouncedQuery, pathname, router]);
+
 
   return (
     <div>
@@ -121,8 +132,10 @@ export default function MovieSearch({ initialMovies }: { initialMovies: Movie[] 
       )}
 
       {!hasMore && movies.length > 0 && !isLoading && (
-         <p className="text-center text-gray-400 mt-8">You've reached the end!</p>
+        <p className="text-center text-gray-400 mt-8">You've reached the end!</p>
       )}
+      
+      <div ref={ref} className="h-10" />
     </div>
   );
 }
